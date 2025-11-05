@@ -1,0 +1,5 @@
+{
+  "name": "Sora2 Video Generator",
+  "description": "A web application to request new videos from a source video link using a simulated Sora2 API. Features a simulated user login, credit system, and video playback/download functionality.",
+  "requestFramePermissions": []
+}
