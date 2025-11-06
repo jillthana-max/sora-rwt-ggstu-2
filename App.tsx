@@ -1,13 +1,39 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import Header from './components/Header';
 import VideoGenerator from './components/VideoGenerator';
 import CreditModal from './components/CreditModal';
 import type { User } from './types';
+import { auth, googleProvider } from './firebase';
+// FIX: Import Firebase v8 compat User type. The modular imports that were causing errors have been removed.
+import firebase from 'firebase/compat/app';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [notification, setNotification] = useState<{ message: string; type: 'info' | 'warning' | 'error' } | null>(null);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+
+  useEffect(() => {
+    // FIX: Use the v8 compat onAuthStateChanged method.
+    const unsubscribe = auth.onAuthStateChanged((firebaseUser: firebase.User | null) => {
+      if (firebaseUser) {
+        // NOTE: In the next step, we will fetch/create this user's data from Firestore.
+        // For now, we'll create a user object with mock credits.
+        const appUser: User = {
+          name: firebaseUser.displayName || 'Anonymous User',
+          email: firebaseUser.email || '',
+          avatarUrl: firebaseUser.photoURL || `https://i.pravatar.cc/150?u=${firebaseUser.uid}`,
+          credits: 30, // Mock credits for now
+        };
+        setUser(appUser);
+      } else {
+        setUser(null);
+      }
+      setIsLoadingAuth(false);
+    });
+
+    return () => unsubscribe(); // Cleanup subscription on unmount
+  }, []);
 
   const showNotification = useCallback((message: string, type: 'info' | 'warning' | 'error' = 'info') => {
     setNotification({ message, type });
@@ -16,36 +42,46 @@ const App: React.FC = () => {
     }, 5000);
   }, []);
 
-  const handleLogin = useCallback(() => {
-    // This is a simulated login. In a real app, this would involve an OAuth flow.
-    const mockUser: User = {
-      name: 'Alex Doe',
-      email: 'alex.doe@example.com',
-      avatarUrl: `https://i.pravatar.cc/150?u=${Date.now()}`,
-      credits: 30,
-    };
-    setUser(mockUser);
-  }, []);
+  const handleLogin = useCallback(async () => {
+    try {
+      // FIX: Use the v8 compat signInWithPopup method.
+      await auth.signInWithPopup(googleProvider);
+      // onAuthStateChanged will handle setting the user state.
+    } catch (error) {
+      console.error("Authentication error:", error);
+      showNotification('Login failed. Please try again.', 'error');
+    }
+  }, [showNotification]);
 
-  const handleLogout = useCallback(() => {
-    setUser(null);
+  const handleLogout = useCallback(async () => {
+    try {
+      // FIX: Use the v8 compat signOut method.
+      await auth.signOut();
+      // onAuthStateChanged will set user to null.
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
   }, []);
   
   const handleCreditsDeducted = useCallback((amount: number) => {
+    // This logic will be updated to use Firestore in the next task.
     setUser(currentUser => {
       if (!currentUser) return null;
       const newCredits = currentUser.credits - amount;
       if (newCredits <= 20 && newCredits > 0) {
         showNotification('Warning: You have 20 or fewer credits remaining.', 'warning');
       }
-      return { ...currentUser, credits: newCredits };
+      const updatedUser = { ...currentUser, credits: newCredits };
+      return updatedUser;
     });
   }, [showNotification]);
 
   const handleAddCredits = useCallback((amount: number) => {
+    // This logic will be updated to use Firestore in the next task.
     setUser(currentUser => {
       if (!currentUser) return null;
-      return { ...currentUser, credits: currentUser.credits + amount };
+      const updatedUser = { ...currentUser, credits: currentUser.credits + amount };
+      return updatedUser;
     });
     setIsModalOpen(false);
     showNotification(`Successfully added ${amount} credits!`, 'info');
@@ -56,6 +92,14 @@ const App: React.FC = () => {
     warning: 'bg-yellow-500 text-gray-800',
     error: 'bg-red-500',
   };
+
+  if (isLoadingAuth) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex justify-center items-center text-white">
+        Loading...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen text-white font-sans bg-gray-900 bg-gradient-to-br from-[#1E1B4B] to-[#121212]">
